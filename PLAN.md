@@ -101,8 +101,8 @@ All tables live in `public` and are owned by the single user (`user_id`). Full S
 | `brand_documents` | Uploaded brand files, with the text extracted from them | file in Storage `brand-docs/{user_id}/…` |
 | `integrations` | Google / WordPress connection settings that aren't secret (site URL, username, chosen GA4 property / GSC site, status) | 1 per type |
 | `integration_secrets` | **Encrypted** WordPress password and Google refresh token. No browser access at all; only the server can read it | → `integrations` |
-| `generation_jobs` | One row per "generate N blogs" click: status, current step, progress %, errors | — |
-| `blog_drafts` | Every generated post plus its SEO metadata, review status and WordPress result | → `generation_jobs`, → `blog_drafts` (regenerated from) |
+| `generation_jobs` | One row per "generate" click: number of topics, languages (`{en}`, `{fr}` or `{en,fr}`), `total_posts` (calculated as topics × languages), status, current step, progress %, errors | — |
+| `blog_drafts` | Every generated post plus its language, SEO metadata, review status and WordPress result. EN and FR versions of one topic share a `topic_group` | → `generation_jobs`, → `blog_drafts` (regenerated from) |
 | `api_usage` | Log of every external call, with tokens/units and estimated cost | → `generation_jobs` |
 
 **Draft lifecycle:** `generating → pending_approval → approved → pushed_to_wp`, with side exits to `rejected` (optionally regenerated into a new draft) and `failed`.
@@ -127,7 +127,7 @@ All tables live in `public` and are owned by the single user (`user_id`). Full S
 |---|---|---|
 | `scrape-source` | `sources/scrape` `{sourceId}` | 1. mark `scraping` · 2. Firecrawl **scrape** (single page, 15s timeout) **or** start an async **crawl** for blog/website sources · 3. `step.sleep('15s')` then poll until the crawl finishes (max ~10 tries) · 4. save `source_pages` · 5. summarize + extract topics (Claude, short call) · 6. mark `done` / `failed` |
 | `build-context` | `context/build` (fired after brand docs/settings change or a scrape finishes; debounced 2 min) | 1. load settings, doc texts and source summaries · 2. `step.ai.infer` → structured **Context Brief** · 3. save to `settings.context_brief` |
-| `generate-batch` | `blog/batch.generate` `{jobId, count, language}` | 1. re-check the monthly cap · 2. SerpApi Trends (rising related queries, geo CA, language) · 3. GSC opportunities (if connected) · 4. load recent industry topics + existing titles · 5. `step.ai.infer` → pick **N topics** (with dedup + internal links) · 6. **per blog `i`:** create a `generating` draft → `step.ai.infer` write the post → `step.run` convert to HTML, validate, save as `pending_approval` · 7. mark the job `completed` |
+| `generate-batch` | `blog/batch.generate` `{jobId, count, languages}` | 1. re-check the monthly cap (topics × languages) · 2. SerpApi Trends (rising related queries, geo CA, for each selected language: `hl=en` / `hl=fr`) · 3. GSC opportunities (if connected) · 4. load recent industry topics + existing titles · 5. `step.ai.infer` → pick **N topics** (with dedup + internal links; for "Both", each topic must work for both audiences) · 6. **per topic, per language:** create a `generating` draft (shared `topic_group`) → `step.ai.infer` write the post natively in that language → `step.run` convert to HTML, validate, save as `pending_approval` · 7. mark the job `completed` |
 | `regenerate-draft` | `blog/regenerate` `{draftId, feedback}` | 1. mark the old draft `rejected` · 2. `step.ai.infer` rewrite with the feedback · 3. save a new draft (`regenerated_from` = old id) |
 
 **Why `step.ai.infer()`:** with it, Inngest itself makes the request to Anthropic and waits, and our Netlify function isn't running during the wait. A full 1,500-word post (30–90s) fits comfortably. Short calls (summaries under ~10s) use the Anthropic SDK inside a normal `step.run`.
@@ -169,7 +169,7 @@ All tables live in `public` and are owned by the single user (`user_id`). Full S
   - *Change from the original idea:* we skip the Vercel AI SDK's `generateObject`. Current Claude models reject "forced tool choice", which some structured-output wrappers rely on. The official SDK's native structured outputs avoid that problem.
 - **Refusal handling:** check `stop_reason` before reading content. Server-side fallbacks are enabled (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`).
 - **Markdown only:** the model writes markdown. HTML is made server-side (`marked` → `sanitize-html`).
-- **French:** French posts are written natively in Canadian French (not translated from English), with Canadian spelling and conventions.
+- **French:** French posts are written natively in Canadian French (not translated from English), with Canadian spelling and conventions. With "Both", the FR writer gets the same topic plan as the EN writer (and the EN draft as reference), so the two versions cover the same ground without being a word-for-word translation. Slugs and keywords are chosen separately for each language.
 
 **Planned Zod schemas (sketch):**
 
@@ -242,11 +242,14 @@ Length rules (word count, meta description length) are enforced in our code afte
 
 Google's verification review is only needed if outside users will connect. You don't need it.
 
+**✅ Decided: Internal.** The owner's email runs on Google Workspace. Create the OAuth consent screen while signed in with the company Workspace account, and choose user type **Internal**.
+
 ---
 
 ## 11. Cost controls
 
-- `MONTHLY_GENERATION_LIMIT` (default **5**) is checked twice: when you click Generate, and again inside the job. Drafts with status `failed` don't count. Regenerations **do** count (each one is a new AI-written post).
+- `MONTHLY_GENERATION_LIMIT` (default **5** posts) is checked twice: when you click Generate, and again inside the job. A batch needs `topics × languages` posts of room. Drafts with status `failed` don't count. Regenerations **do** count (each one is a new AI-written post).
+- On the Generate page, any 1/2/4/6 card that doesn't fit the remaining room (for the chosen language option) is greyed out, with the reason shown.
 - `api_usage` logs every call (provider, operation, tokens/units, estimated USD). The dashboard shows "this month: X/5 blogs, ~$Y spent".
 - Inngest concurrency 1 for batch generation.
 
@@ -261,13 +264,13 @@ Google's verification review is only needed if outside users will connect. You d
 
 ---
 
-## 12. Open questions for the owner (please answer before Phase 2)
+## 12. Owner answers (resolved before Phase 2)
 
-1. **Google Workspace:** is your company email hosted on Google Workspace (you sign in to Gmail with your company address)? → decides "Internal" vs "External, In production" (section 10).
-2. **Cap vs. the "6 blogs" option:** with a cap of 5/month, the "6" card can never be used. Options: (a) keep 5 and hide "6", (b) raise the cap to 6, (c) keep all cards and just disable the ones over the remaining quota (current plan).
-3. **Bilingual posts:** current plan is that you choose **English or French per batch**. Do you also want a "both" option (each topic written natively in EN and FR, counting as 2 posts toward the cap)?
-4. **Do regenerations count toward the cap?** Current plan: yes, because they cost the same as a new post.
-5. **WordPress site:** is it HTTPS, and can you install the free "Code Snippets" plugin (for the Rank Math fields)?
+1. **Google Workspace:** yes → OAuth app type **Internal** (section 10).
+2. **"6 blogs" vs. the 5/month cap:** keep all cards and grey out the ones that don't fit the remaining room.
+3. **Bilingual:** yes, add a **Both** option. Each topic is written natively in EN and FR and counts as 2 posts.
+4. **Regenerations count toward the cap:** yes.
+5. **WordPress:** HTTPS, and the owner can install Code Snippets → Rank Math fields will be set via REST.
 
 ## 13. Other risks
 - Google Trends data for niche B2B terms in Canada can be thin, especially in French. The plan falls back to industry and GSC topics automatically.
@@ -280,7 +283,7 @@ Google's verification review is only needed if outside users will connect. You d
 
 | Phase | Builds | Done when… |
 |---|---|---|
-| **1. Design** ✅ | SPEC.md, PLAN.md, migration, `.env.example` | Owner has reviewed and answered section 12 |
+| **1. Design** ✅ | SPEC.md, PLAN.md, migration, `.env.example` | Owner has reviewed and answered section 12 ✅ |
 | **2. Scaffold + login + settings** | Next.js + Tailwind + shadcn, Netlify config, Supabase helpers, login, protected dashboard shell, `settings` form (brand voice, niche, keywords), env validation, Inngest client + empty `/api/inngest` | Owner can log in on a Netlify preview URL, save brand settings and see them persist. `tsc` and lint pass |
 | **3. Sources + integrations** | URL add + CSV/XLSX upload, brand doc upload + text extraction, `scrape-source` and `build-context` jobs, Google OAuth + property/site picker, WordPress test button, credential encryption | Owner uploads a spreadsheet, sees sources scraped and summarized, connects Google and WordPress successfully |
 | **4. Generation pipeline** | SerpApi + GSC + topic selection, `generate-batch` with `step.ai.infer`, live progress, cap check, usage logging | Clicking "Generate 2" produces 2 on-brand drafts in the review queue, with live progress and no timeouts |

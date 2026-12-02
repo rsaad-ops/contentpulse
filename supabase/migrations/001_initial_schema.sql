@@ -189,8 +189,9 @@ create table public.generation_jobs (
   user_id          uuid not null default auth.uid()
                    references auth.users (id) on delete cascade,
   status           public.job_status not null default 'queued',
-  requested_count  integer not null,
-  language         public.content_language not null default 'en',
+  requested_count  integer not null,                 -- number of TOPICS (1, 2, 4, 6)
+  languages        public.content_language[] not null default '{en}',  -- {en}, {fr} or {en,fr}
+  total_posts      integer generated always as (requested_count * cardinality(languages)) stored,
   current_step     text,
   progress         integer not null default 0,
   completed_count  integer not null default 0,
@@ -203,7 +204,8 @@ create table public.generation_jobs (
   updated_at       timestamptz not null default now(),
   constraint generation_jobs_count check (requested_count in (1, 2, 4, 6)),
   constraint generation_jobs_progress check (progress between 0 and 100),
-  constraint generation_jobs_completed check (completed_count between 0 and requested_count)
+  constraint generation_jobs_languages check (cardinality(languages) between 1 and 2),
+  constraint generation_jobs_completed check (completed_count between 0 and requested_count * cardinality(languages))
 );
 
 create index generation_jobs_user_created_idx on public.generation_jobs (user_id, created_at desc);
@@ -218,6 +220,7 @@ create table public.blog_drafts (
                         references auth.users (id) on delete cascade,
   job_id                uuid references public.generation_jobs (id) on delete set null,
   regenerated_from      uuid references public.blog_drafts (id) on delete set null,
+  topic_group           uuid,          -- EN and FR versions of the same topic share this id
   status                public.draft_status not null default 'generating',
   language              public.content_language not null default 'en',
   title                 text,
@@ -246,6 +249,7 @@ create index blog_drafts_user_status_idx on public.blog_drafts (user_id, status)
 create index blog_drafts_user_created_idx on public.blog_drafts (user_id, created_at desc);
 create index blog_drafts_job_idx on public.blog_drafts (job_id);
 create index blog_drafts_regenerated_from_idx on public.blog_drafts (regenerated_from);
+create index blog_drafts_topic_group_idx on public.blog_drafts (topic_group);
 
 -- ---------------------------------------------------------------------
 -- api_usage: every external call, for cost tracking
@@ -269,7 +273,8 @@ create index api_usage_job_idx on public.api_usage (job_id);
 
 -- ---------------------------------------------------------------------
 -- Monthly cap helper: drafts created this calendar month (UTC),
--- excluding failed ones. Regenerations count.
+-- excluding failed ones. Regenerations count. Each language version
+-- counts as one post (a topic written in EN + FR = 2).
 -- ---------------------------------------------------------------------
 create or replace function public.blogs_generated_this_month(p_user_id uuid)
 returns integer

@@ -22,8 +22,12 @@ and approve them, and the app sends them to WordPress as drafts.
 | Blog length | 1,200–1,800 words |
 | WordPress SEO plugin | Rank Math SEO |
 | WordPress extras | Text only for now (no categories, tags or featured images) |
-| Monthly cap | 5 blogs per month |
+| Monthly cap | 5 posts per month. Each language version counts as 1 post. Regenerations count |
+| "6 blogs" option | Kept, but greyed out whenever it would go over the remaining monthly cap |
+| Bilingual | Per batch: English, French, or **Both** (each topic written natively in EN and FR = 2 posts) |
 | Reject / regenerate | Yes, with an optional feedback box |
+| Google setup | Owner uses Google Workspace, so the OAuth app is **Internal** (no Google review, tokens don't expire weekly) |
+| WordPress | HTTPS site; owner can install the free Code Snippets plugin (for Rank Math fields) |
 | Owner login | One account. Email kept in the `OWNER_EMAIL` env var, never in code |
 
 ## 3. Tech stack
@@ -56,8 +60,10 @@ and approve them, and the app sends them to WordPress as drafts.
 
 ### 4.2 Generator — `/dashboard/generate`
 - "How many blogs do you want to generate?" with cards for 1, 2, 4 and 6.
-  Cards that would go over the remaining monthly cap are disabled, with a short explanation.
-- Language selector: English or French.
+- Language selector: **English**, **French** or **Both**. "Both" writes each topic natively in each
+  language (not translated); the two versions are linked and count as 2 posts.
+- Cards that would go over the remaining monthly cap are greyed out, with a short explanation
+  (e.g. "4 topics × 2 languages = 8 posts, you have 5 left this month").
 - Fires the Inngest event `blog/batch.generate`, which:
   1. Fetches rising Google Trends queries for the niche and seed keywords (geo CA, in the chosen language).
   2. Cross-references them with recent topics from `industry_publication` and `industry_association` sources,
