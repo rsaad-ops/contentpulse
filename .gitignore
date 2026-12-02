@@ -1,0 +1,25 @@
+# dependencies
+node_modules/
+
+# Next.js / build
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# Netlify
+.netlify/
+
+# Supabase local
+supabase/.temp/
+supabase/.branches/
+
+# env files (keep .env.example)
+.env
+.env.*
+!.env.example
+
+# logs & OS
+*.log
+.DS_Store
