@@ -46,7 +46,10 @@ and approve them, and the app sends them to WordPress as drafts.
 ## 4. Features
 
 ### 4.1 Sources hub — `/dashboard/sources`
-1. **Web sources:** add URLs one at a time, or upload a CSV/XLSX with the columns `url`, `category`, `notes`.
+1. **Web sources:** add URLs one at a time, or upload a CSV/XLSX with the columns `url`, `category`, `name` (optional), `notes` (optional).
+   Template: `docs/sources-template.csv`. Column headers are matched loosely (e.g. "URL", "Website", "Type", "Category").
+   Friendly category words are accepted too: "competitor", "publication"/"publisher"/"media", "association",
+   "our website", "our blog". Before saving, a preview shows every row, flags invalid or duplicate URLs, and lets you fix categories.
    Categories: `existing_website`, `existing_blog`, `competitor`, `industry_publication`, `industry_association`.
    Each source is scraped in the background, and a short summary plus a topic list are stored.
 2. **Brand voice and audience:** text fields, plus document uploads (`.txt`, `.md`, `.pdf`, `.docx`)
