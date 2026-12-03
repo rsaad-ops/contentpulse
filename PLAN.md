@@ -39,7 +39,7 @@ contentpulse/
 │   └── migrations/
 │       └── 001_initial_schema.sql  # tables, security rules, storage bucket
 ├── src/
-│   ├── middleware.ts               # refreshes the Supabase session, protects /dashboard
+│   ├── proxy.ts                    # (Next 16's new name for middleware) refreshes the session, protects /dashboard
 │   ├── app/
 │   │   ├── login/                  # owner login page
 │   │   ├── dashboard/
@@ -112,7 +112,7 @@ All tables live in `public` and are owned by the single user (`user_id`). Full S
 ## 4. Access model (single owner)
 
 - Supabase Auth, email + password. **Turn off public sign-ups** in Supabase (Authentication → Sign In / Providers → "Allow new users to sign up" = off). Create the owner account by hand in the Supabase dashboard.
-- `middleware.ts` refreshes the session and redirects anyone who isn't logged in away from `/dashboard/*` and the API routes.
+- `proxy.ts` (Next.js 16's new name for middleware) refreshes the session and redirects anyone who isn't logged in away from `/dashboard/*` and the API routes.
 - Extra guard: the server checks that the logged-in email equals `OWNER_EMAIL`. Even if sign-ups were turned back on by mistake, nobody else gets in.
 - **Row Level Security (RLS) stays on for every table.** The Supabase "anon" key is public by design (it ships to the browser), so RLS is what actually keeps the data private. The policy is simply `user_id = auth.uid()`.
 - Background jobs run with the **service-role** key (server-only), always filtering by `user_id` explicitly.
@@ -279,12 +279,21 @@ Google's verification review is only needed if outside users will connect. You d
 
 ---
 
-## 14. Phase roadmap
+## 14. Implementation notes (Phase 2)
+
+- **Next.js 16.4.6.** Middleware is now called **proxy** (`src/proxy.ts`). *Cache Components* and *Partial Prefetching* are switched **off**: every page here is private and per-request, so the classic model is simpler.
+- **shadcn/ui components** were written by hand in `src/components/ui/` (the shadcn website is blocked from this build environment). Same code style; add more later with `npx shadcn add <component>` from a normal computer.
+- **Auth check happens twice:** `proxy.ts` (fast redirect for logged-out visitors) plus `requireOwner()` in every page and action (verifies the session **and** `OWNER_EMAIL`).
+- **Fonts:** system font stack (no Google Fonts download at build time).
+- **Known audit warnings:** `npm audit` reports 7 issues, all inside Inngest's own dependencies (OpenTelemetry GCP detector → glob/minimatch, and an internal zod 3 copy). None handle visitor input. Fix requires an Inngest release; re-check in Phase 4.
+- **Package versions** are pinned exactly and were at least two weeks old when chosen.
+
+## 15. Phase roadmap
 
 | Phase | Builds | Done when… |
 |---|---|---|
 | **1. Design** ✅ | SPEC.md, PLAN.md, migration, `.env.example` | Owner has reviewed and answered section 12 ✅ |
-| **2. Scaffold + login + settings** | Next.js + Tailwind + shadcn, Netlify config, Supabase helpers, login, protected dashboard shell, `settings` form (brand voice, niche, keywords), env validation, Inngest client + empty `/api/inngest` | Owner can log in on a Netlify preview URL, save brand settings and see them persist. `tsc` and lint pass |
+| **2. Scaffold + login + settings** ✅ (code) | Next.js + Tailwind + shadcn, Netlify config, Supabase helpers, login, protected dashboard shell, `settings` form (brand voice, niche, keywords), env validation, Inngest client + empty `/api/inngest` | Owner can log in on a Netlify preview URL, save brand settings and see them persist. `tsc` and lint pass |
 | **3. Sources + integrations** | URL add + CSV/XLSX upload, brand doc upload + text extraction, `scrape-source` and `build-context` jobs, Google OAuth + property/site picker, WordPress test button, credential encryption | Owner uploads a spreadsheet, sees sources scraped and summarized, connects Google and WordPress successfully |
 | **4. Generation pipeline** | SerpApi + GSC + topic selection, `generate-batch` with `step.ai.infer`, live progress, cap check, usage logging | Clicking "Generate 2" produces 2 on-brand drafts in the review queue, with live progress and no timeouts |
 | **5. Review + publish** | Review UI (editor, preview, compare, SEO fields, trend badge), regenerate with feedback, publish to WordPress (+ Rank Math snippet), security review | An approved post appears as a **draft** in WordPress with the correct title, slug, content and Rank Math description |

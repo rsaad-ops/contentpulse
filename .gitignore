@@ -23,3 +23,11 @@ supabase/.branches/
 # logs & OS
 *.log
 .DS_Store
+
+# testing
+/coverage
+
+# misc
+*.pem
+npm-debug.log*
+.vercel
