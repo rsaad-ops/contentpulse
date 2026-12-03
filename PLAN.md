@@ -288,12 +288,24 @@ Google's verification review is only needed if outside users will connect. You d
 - **Known audit warnings:** `npm audit` reports 7 issues, all inside Inngest's own dependencies (OpenTelemetry GCP detector → glob/minimatch, and an internal zod 3 copy). None handle visitor input. Fix requires an Inngest release; re-check in Phase 4.
 - **Package versions** are pinned exactly and were at least two weeks old when chosen.
 
+### Phase 3 notes
+- **Migration 002** (`002_phase3_sources.sql`): adds `sources.name`, `crawl_job_id`, `pages_count` and `source_pages.excerpt`. Re-runnable.
+- **AI calls** go through `src/lib/ai/claude.ts`, a wrapper over Inngest `step.ai.infer` (the HTTP call runs on Inngest's side, so long calls don't hit Netlify's timeout). Structured output via `output_config.format` (JSON schema from Zod), server-side fallbacks on, `stop_reason` checked, result validated with Zod, every call logged to `api_usage` with estimated cost. The Anthropic SDK is therefore not needed yet.
+- **Untrusted text** (scraped pages, uploaded docs) is wrapped in `<untrusted>` tags that the content can't close early; system prompts say to treat it as data only.
+- **Excel parsing** uses `read-excel-file` instead of `xlsx` (the npm `xlsx` package is outdated and has known vulnerabilities).
+- **Scraping** uses Firecrawl crawl jobs: started in one step, then checked every 20s in short steps (max ~10 min). Pages per source: own website 25, own blog 40, others 10.
+- **Context Brief** rebuild is debounced 2 minutes per owner and triggered by settings saves, finished scrapes, read documents and deletions; also a manual **Rebuild** button.
+- **Credentials:** `integration_secrets` (no RLS policies → admin client only), AES-256-GCM. Google stores the refresh token; WordPress the application password. WordPress URLs pass an SSRF guard (https, public IPs only, no redirects followed).
+- **Google OAuth:** state cookie (10 min, httpOnly, path `/api/google`) compared in constant time; `prompt=consent` + `access_type=offline` so a refresh token is always returned; granted scopes checked.
+- **`.npmrc`** sets `legacy-peer-deps=true` to work around an npm install bug with this dependency tree.
+- **Tests:** `npm test` (Vitest) covers encryption, URL safety, spreadsheet import, text extraction, JSON parsing, GSC opportunities and WordPress URL normalization.
+
 ## 15. Phase roadmap
 
 | Phase | Builds | Done when… |
 |---|---|---|
 | **1. Design** ✅ | SPEC.md, PLAN.md, migration, `.env.example` | Owner has reviewed and answered section 12 ✅ |
 | **2. Scaffold + login + settings** ✅ (code) | Next.js + Tailwind + shadcn, Netlify config, Supabase helpers, login, protected dashboard shell, `settings` form (brand voice, niche, keywords), env validation, Inngest client + empty `/api/inngest` | Owner can log in on a Netlify preview URL, save brand settings and see them persist. `tsc` and lint pass |
-| **3. Sources + integrations** | URL add + CSV/XLSX upload, brand doc upload + text extraction, `scrape-source` and `build-context` jobs, Google OAuth + property/site picker, WordPress test button, credential encryption | Owner uploads a spreadsheet, sees sources scraped and summarized, connects Google and WordPress successfully |
+| **3. Sources + integrations** ✅ (code) | URL add + CSV/XLSX upload, brand doc upload + text extraction, `scrape-source` and `build-context` jobs, Google OAuth + property/site picker, WordPress test button, credential encryption | Owner uploads a spreadsheet, sees sources scraped and summarized, connects Google and WordPress successfully |
 | **4. Generation pipeline** | SerpApi + GSC + topic selection, `generate-batch` with `step.ai.infer`, live progress, cap check, usage logging | Clicking "Generate 2" produces 2 on-brand drafts in the review queue, with live progress and no timeouts |
 | **5. Review + publish** | Review UI (editor, preview, compare, SEO fields, trend badge), regenerate with feedback, publish to WordPress (+ Rank Math snippet), security review | An approved post appears as a **draft** in WordPress with the correct title, slug, content and Rank Math description |

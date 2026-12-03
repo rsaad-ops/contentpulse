@@ -1,4 +1,4 @@
-# Setup guide: putting ContentPulse online (Phase 2)
+# Setup guide: putting ContentPulse online (Phases 2–3)
 
 Plain-language steps. Takes about 30–45 minutes the first time.
 **Never paste keys or passwords into chat.** They go only into Supabase/Netlify screens.
@@ -70,7 +70,75 @@ and paste it to Claude. Never paste keys.
 
 ---
 
+## Part D: Phase 3 — sources, AI, Google and WordPress
+
+Do Parts A–C first. Each step below ends with adding a value in
+**Netlify → Site configuration → Environment variables**, then **Deploys → Trigger deploy** once at the end.
+
+### D1. Update the database
+Supabase → **SQL Editor** → **New query** → paste **all** of `supabase/migrations/002_phase3_sources.sql` → **Run**.
+(Safe to run more than once.)
+
+### D2. Encryption key (protects your WordPress and Google credentials)
+Make a random key on your own computer, not in chat:
+- **Mac:** open *Terminal* and run `openssl rand -base64 32`
+- **Windows:** open *PowerShell* and run
+  `[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`
+
+Copy the result into Netlify as `ENCRYPTION_KEY`, and save a copy in your password manager.
+
+### D3. Anthropic (the AI writer)
+**console.anthropic.com** → add a payment method → **API Keys** → **Create key** (name: ContentPulse).
+Netlify: `ANTHROPIC_API_KEY` = the key, `ANTHROPIC_MODEL` = `claude-opus-5-5`.
+Tip: set a monthly spend limit in the Anthropic console (e.g. $20). Expected use is a few dollars a month.
+
+### D4. Firecrawl (reads websites)
+**firecrawl.dev** → sign up → **Dashboard → API Keys** → copy. Netlify: `FIRECRAWL_API_KEY`.
+The free tier is enough to start (each source reads 10–40 pages).
+
+### D5. Inngest (background jobs)
+1. **inngest.com** → sign up → **Manage → Keys (Production)**.
+2. Netlify: `INNGEST_EVENT_KEY` = *Event key*, `INNGEST_SIGNING_KEY` = *Signing key*. Do **not** set `INNGEST_DEV`.
+3. After the redeploy: Inngest → **Apps → Sync new app** → enter `https://YOUR-SITE.netlify.app/api/inngest` → **Sync**.
+   You should see 4 functions: health-check, scrape-source, extract-brand-doc, build-context.
+
+### D6. Google Cloud (Analytics + Search Console, read-only)
+1. **console.cloud.google.com** (signed in with your Workspace account) → project picker → **New project** → `ContentPulse`.
+2. **APIs & Services → Library** → enable **Google Analytics Data API**, **Google Analytics Admin API** and **Google Search Console API**.
+3. **APIs & Services → OAuth consent screen** (or *Google Auth Platform → Branding/Audience*) → User type **Internal** → app name `ContentPulse`, your email as support and developer contact → Save.
+4. **Data access / Scopes:** add `.../auth/analytics.readonly` and `.../auth/webmasters.readonly`.
+5. **Credentials → Create credentials → OAuth client ID** → *Web application* →
+   **Authorized redirect URIs:** `https://YOUR-SITE.netlify.app/api/google/callback` → Create.
+6. Netlify: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and
+   `GOOGLE_REDIRECT_URI` = `https://YOUR-SITE.netlify.app/api/google/callback` (must match step 5 exactly).
+
+### D7. Redeploy
+Netlify → **Deploys → Trigger deploy → Deploy site**.
+
+---
+
+## Part E: Check Phase 3 works ✅
+
+1. **Sources → Websites:** upload a spreadsheet (template: `docs/sources-template.csv`), check the preview, click **Import**.
+   Within a few minutes each row goes *Waiting → Reading… → Done* with a page count and summary.
+2. **Sources → Brand documents:** upload a PDF or Word file → it becomes *Ready*.
+3. **Brand & settings:** a few minutes later the **Context Brief** card fills in.
+4. **Sources → Google:** **Connect Google** → allow → pick your GA4 property and Search Console site →
+   **Save selection** → **Test with sample data** shows top pages and keyword opportunities.
+5. **Sources → WordPress:** in WordPress, *Users → Profile → Application Passwords* → name `ContentPulse` → **Add**.
+   In ContentPulse enter the site address, your WordPress username and that application password → **Test & save** → *Connected*.
+
+| Symptom | Likely cause |
+|---|---|
+| Sources stay on *Waiting* | Inngest keys missing, or the app wasn't synced in Inngest (D5 step 3) |
+| Source *Failed* mentioning Firecrawl | `FIRECRAWL_API_KEY` missing/wrong, or the site blocks automated reading |
+| "Google isn't set up on the server yet" | One of the three `GOOGLE_*` variables is missing → add and redeploy |
+| Google error "redirect_uri_mismatch" | The redirect URI in Google Cloud and `GOOGLE_REDIRECT_URI` differ (check https, no trailing slash) |
+| WordPress "rejected the username or application password" | Use the *application* password, not your normal login; check the username |
+| "ENCRYPTION_KEY isn't set" | Do D2 and redeploy |
+
+---
+
 ## Later phases will add
-- **Inngest** keys (Phase 3–4): background jobs
-- **Anthropic, Firecrawl, SerpApi, Google** keys (Phases 3–4)
-- **WordPress** application password (entered inside the app, Phase 3)
+- **SerpApi** key (Phase 4): Google Trends data
+- **Code Snippets** plugin + a small snippet on WordPress (Phase 5): Rank Math fields

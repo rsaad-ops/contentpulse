@@ -37,9 +37,9 @@ and approve them, and the app sends them to WordPress as drafts.
 - **Hosting:** Netlify
 - **Database, auth, file storage, realtime:** Supabase (`@supabase/ssr`)
 - **Background jobs:** Inngest (each step must finish in under ~20s, Netlify's function limit)
-- **AI:** official Anthropic SDK (`@anthropic-ai/sdk`) with structured outputs (`messages.parse` + Zod).
-  Long writing calls use Inngest `step.ai.infer()` so they don't count against Netlify's timeout.
-- **File parsing:** `papaparse` (CSV), `xlsx` (Excel), `unpdf` (PDF), `mammoth` (DOCX)
+- **AI:** Claude via Inngest `step.ai.infer()` with structured outputs (JSON schema generated from Zod),
+  so long calls don't count against Netlify's timeout.
+- **File parsing:** `papaparse` (CSV), `read-excel-file` (Excel), `unpdf` (PDF), `mammoth` (DOCX)
 - **Web scraping:** Firecrawl (`@mendable/firecrawl-js`)
 - **Trends:** SerpApi (Google Trends engine)
 - **Markdown → HTML:** `marked`, then cleaned with `sanitize-html`

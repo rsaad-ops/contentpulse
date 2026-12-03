@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { settingsSchema, type SettingsFieldErrors } from "@/lib/settings-schema";
+import { sendEvents } from "@/inngest/send";
+import { contextBuildRequested } from "@/inngest/events";
 
 export type SaveSettingsState = {
   status: "idle" | "success" | "error";
@@ -66,6 +68,16 @@ export async function saveSettings(
     return { status: "error", message: "Could not save settings. Please try again." };
   }
 
+  await sendEvents(contextBuildRequested.create({ userId: owner.id, reason: "settings saved" }));
   revalidatePath("/dashboard", "layout");
   return { status: "success", message: "Settings saved.", savedAt: Date.now() };
+}
+
+/** Manually queue a Context Brief rebuild. */
+export async function rebuildContext(): Promise<{ ok: boolean; message: string }> {
+  const owner = await requireOwner();
+  const queued = await sendEvents(contextBuildRequested.create({ userId: owner.id, reason: "manual rebuild" }));
+  return queued
+    ? { ok: true, message: "Rebuilding in the background. It takes a few minutes; refresh later." }
+    : { ok: false, message: "Background processing isn't set up yet (Inngest)." };
 }
