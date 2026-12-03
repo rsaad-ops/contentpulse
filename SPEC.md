@@ -26,6 +26,7 @@ and approve them, and the app sends them to WordPress as drafts.
 | "6 blogs" option | Kept, but greyed out whenever it would go over the remaining monthly cap |
 | Bilingual | Per batch: English, French, or **Both** (each topic written natively in EN and FR = 2 posts) |
 | Reject / regenerate | Yes, with an optional feedback box |
+| Sending to WordPress | Manual: one click ("Approve & send to WordPress") per post. Never automatic, never published, always a WordPress **draft**. The owner publishes in WordPress |
 | Google setup | Owner uses Google Workspace, so the OAuth app is **Internal** (no Google review, tokens don't expire weekly) |
 | WordPress | HTTPS site; owner can install the free Code Snippets plugin (for Rank Math fields) |
 | Owner login | One account. Email kept in the `OWNER_EMAIL` env var, never in code |
