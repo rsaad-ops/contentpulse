@@ -22,3 +22,21 @@ describe("untrusted", () => {
 it("estimates cost", () => {
   expect(estimateCostUsd(1_000_000, 100_000)).toBe(6);
 });
+
+describe("toAnthropicSchema", () => {
+  it("drops unsupported constraints and keeps the rest", async () => {
+    const { z } = await import("zod");
+    const { toAnthropicSchema } = await import("./json");
+    const { TopicPlan } = await import("./schemas");
+    const out = JSON.stringify(toAnthropicSchema(z.toJSONSchema(TopicPlan, { target: "draft-2020-12" })));
+    expect(out).not.toMatch(/maxItems|\$schema/);
+    expect(out).toMatch(/"minItems":1/);
+    expect(out).toMatch(/"additionalProperties":false/);
+    expect(out).toMatch(/"enum":\["google_trends","industry","gsc"\]/);
+  });
+  it("keeps a property literally named like a keyword", async () => {
+    const { toAnthropicSchema } = await import("./json");
+    const s = { type: "object", properties: { pattern: { type: "string" } }, required: ["pattern"] };
+    expect(toAnthropicSchema(s)).toEqual({ ...s, additionalProperties: false });
+  });
+});

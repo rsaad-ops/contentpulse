@@ -1,4 +1,4 @@
-# Setup guide: putting ContentPulse online (Phases 2–3)
+# Setup guide: putting ContentPulse online (Phases 2–4)
 
 Plain-language steps. Takes about 30–45 minutes the first time.
 **Never paste keys or passwords into chat.** They go only into Supabase/Netlify screens.
@@ -112,8 +112,19 @@ The free tier is enough to start (each source reads 10–40 pages).
 6. Netlify: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and
    `GOOGLE_REDIRECT_URI` = `https://YOUR-SITE.netlify.app/api/google/callback` (must match step 5 exactly).
 
-### D7. Redeploy
+### D7. SerpApi (Google Trends)
+**serpapi.com** → **Dashboard** → copy **Your Private API Key**. Netlify: `SERPAPI_API_KEY`.
+Each batch uses up to 3 searches (one per seed keyword).
+
+### D8. Redeploy and check
 Netlify → **Deploys → Trigger deploy → Deploy site**.
+Then open the app's **Overview** page: the **System status** card shows a ✅ for each service that's set up
+(it never shows the keys themselves).
+
+### D9. Netlify visitor protection
+If your site asks for a **Netlify login** before the app's own sign-in page, background jobs (Inngest) and
+Google sign-in can't reach it. Netlify → your site → **Site configuration → Access & security → Visitor access**
+→ set protection to **Non-production deploys only**. The app's own login still protects everything.
 
 ---
 
@@ -139,6 +150,21 @@ Netlify → **Deploys → Trigger deploy → Deploy site**.
 
 ---
 
+## Part F: Check Phase 4 (generation) works ✅
+
+1. **Generate:** pick **1** topic and **English** → **Generate 1 post**.
+2. A progress bar shows the steps (gathering sources → trends → choosing topics → writing). It takes 3–10 minutes;
+   you can leave the page.
+3. **Review:** the draft appears as *Ready for review*. Open it to read the article and its SEO details.
+4. **Overview:** the counter shows 1 / 5 posts used this month.
+
+| Symptom | Likely cause |
+|---|---|
+| Stuck on "Waiting to start" | Inngest not synced, or Netlify visitor protection blocks it (D5, D9) |
+| Batch failed: "AI declined" or format errors | Rare; try again. If it repeats, send Claude the message shown under the batch |
+| Note: "Google Trends unavailable" | `SERPAPI_API_KEY` missing or out of searches. Posts are still written from your sources |
+
+---
+
 ## Later phases will add
-- **SerpApi** key (Phase 4): Google Trends data
 - **Code Snippets** plugin + a small snippet on WordPress (Phase 5): Rank Math fields

@@ -5,6 +5,7 @@ import { serverEnv } from "@/lib/env";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
+import { SystemStatus } from "@/components/system-status";
 
 export const metadata = { title: "Overview · ContentPulse AI" };
 
@@ -13,10 +14,12 @@ export default async function OverviewPage() {
   const supabase = await createClient();
   const limit = serverEnv().MONTHLY_GENERATION_LIMIT;
 
-  const [{ data: used }, { data: settings }] = await Promise.all([
+  const [{ data: used }, { data: settings }, { data: integrations }] = await Promise.all([
     supabase.rpc("blogs_generated_this_month", { p_user_id: owner.id }),
-    supabase.from("settings").select("niche, updated_at").maybeSingle(),
+    supabase.from("settings").select("niche, updated_at, context_brief").maybeSingle(),
+    supabase.from("integrations").select("type, status"),
   ]);
+  const connected = (type: string) => (integrations ?? []).some((i) => i.type === type && i.status === "connected");
 
   const usedCount = used ?? 0;
   const remaining = Math.max(limit - usedCount, 0);
@@ -49,6 +52,13 @@ export default async function OverviewPage() {
             </Link>
           </CardContent>
         </Card>
+      </div>
+      <div className="mt-4">
+        <SystemStatus
+          googleConnected={connected("google")}
+          wordpressConnected={connected("wordpress")}
+          briefReady={Boolean(settings?.context_brief)}
+        />
       </div>
     </>
   );

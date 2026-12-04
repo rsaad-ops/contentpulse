@@ -300,6 +300,14 @@ Google's verification review is only needed if outside users will connect. You d
 - **`.npmrc`** sets `legacy-peer-deps=true` to work around an npm install bug with this dependency tree.
 - **Tests:** `npm test` (Vitest) covers encryption, URL safety, spreadsheet import, text extraction, JSON parsing, GSC opportunities and WordPress URL normalization.
 
+### Phase 4 notes
+- **`generate-batch`** (`blog/batch.generate`, one at a time per owner, cancellable via `blog/batch.cancel`): gather settings, industry page titles, own titles/pages → Google Trends related queries (SerpApi, one step per seed keyword, max 3) → GSC opportunities + GA4 top pages → topic plan (Claude, effort high) → one `blog_drafts` row per topic × language (status `generating`, counts toward the cap) → write each post (topics in parallel; EN then FR, FR gets the EN text as reference) → length check (`checkPost`) with one rewrite → `pending_approval`. A failed post is marked `failed` (doesn't count) and the batch continues. Progress lives on `generation_jobs`; the Generate page polls it every 4 s.
+- **Cap:** checked in the start action (drafts this month, excluding failed) and only one batch can run at a time, so two clicks can't overshoot. Cards over the remaining room are greyed out.
+- **Structured outputs:** Zod → JSON schema → `toAnthropicSchema()` strips keywords the API rejects (`maxItems`, string/number limits, `minItems` > 1); Zod still enforces them on the result.
+- **Honesty rule** in writing prompts: no invented statistics, studies, quotes or clients.
+- **Review (Phase 4 scope):** list + read-only draft view with SEO details and EN/FR link. Markdown → HTML, editing, regenerate and WordPress hand-off are Phase 5.
+- **System status** card on Overview: ✅/❌ per service from env presence only; never reads values.
+
 ## 15. Phase roadmap
 
 | Phase | Builds | Done when… |
@@ -307,5 +315,5 @@ Google's verification review is only needed if outside users will connect. You d
 | **1. Design** ✅ | SPEC.md, PLAN.md, migration, `.env.example` | Owner has reviewed and answered section 12 ✅ |
 | **2. Scaffold + login + settings** ✅ (code) | Next.js + Tailwind + shadcn, Netlify config, Supabase helpers, login, protected dashboard shell, `settings` form (brand voice, niche, keywords), env validation, Inngest client + empty `/api/inngest` | Owner can log in on a Netlify preview URL, save brand settings and see them persist. `tsc` and lint pass |
 | **3. Sources + integrations** ✅ (code) | URL add + CSV/XLSX upload, brand doc upload + text extraction, `scrape-source` and `build-context` jobs, Google OAuth + property/site picker, WordPress test button, credential encryption | Owner uploads a spreadsheet, sees sources scraped and summarized, connects Google and WordPress successfully |
-| **4. Generation pipeline** | SerpApi + GSC + topic selection, `generate-batch` with `step.ai.infer`, live progress, cap check, usage logging | Clicking "Generate 2" produces 2 on-brand drafts in the review queue, with live progress and no timeouts |
+| **4. Generation pipeline** ✅ (code) | SerpApi + GSC + topic selection, `generate-batch` with `step.ai.infer`, live progress, cap check, usage logging | Clicking "Generate 2" produces 2 on-brand drafts in the review queue, with live progress and no timeouts |
 | **5. Review + publish** | Review UI (editor, preview, compare, SEO fields, trend badge), regenerate with feedback, publish to WordPress (+ Rank Math snippet), security review | An approved post appears as a **draft** in WordPress with the correct title, slug, content and Rank Math description |

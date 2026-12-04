@@ -66,5 +66,6 @@ Technical rules:
   live test pending
 - Phase 3 (sources, documents, Context Brief, Google, WordPress): done; owner's
   live test pending
-- Phase 4 (generation): in progress
+- Phase 4 (generation: Generate page, generate-batch job, cap, progress, Review list,
+  System status): done; owner's live test pending
 - Phase 5 (review editor, regenerate, send to WordPress, security review): next

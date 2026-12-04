@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { inngest } from "@/inngest/client";
 import { anthropicEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { estimateCostUsd, extractJson } from "./json";
+import { estimateCostUsd, extractJson, toAnthropicSchema } from "./json";
 
 type Step = GetStepTools<typeof inngest>;
 export type Effort = "low" | "medium" | "high";
@@ -31,7 +31,7 @@ export type ClaudeCall<T extends z.ZodType> = {
 export async function callClaude<T extends z.ZodType>(step: Step, call: ClaudeCall<T>): Promise<z.infer<T>> {
   const { ANTHROPIC_API_KEY, ANTHROPIC_MODEL } = anthropicEnv();
   const maxTokens = call.maxTokens ?? 8000;
-  const jsonSchema = z.toJSONSchema(call.schema, { target: "draft-2020-12" });
+  const jsonSchema = toAnthropicSchema(z.toJSONSchema(call.schema, { target: "draft-2020-12" }));
 
   // The adapter's types predate output_config / fallbacks, so the body is widened here.
   const body = {
@@ -75,7 +75,7 @@ export async function callClaude<T extends z.ZodType>(step: Step, call: ClaudeCa
 
   const stop = response.stop_reason as string | null;
   if (stop === "refusal") throw new NonRetriableError("The AI declined to process this content.");
-  if (stop === "max_tokens") throw new Error("The AI response was cut off (too long). Retrying.");
+  if (stop === "max_tokens") throw new Error("The AI response was cut off because it was too long.");
 
   const text = (response.content as Array<{ type: string; text?: string }>)
     .filter((b) => b.type === "text" && typeof b.text === "string")
@@ -86,7 +86,7 @@ export async function callClaude<T extends z.ZodType>(step: Step, call: ClaudeCa
   try {
     raw = extractJson(text);
   } catch {
-    throw new Error("The AI response wasn't valid JSON. Retrying.");
+    throw new Error("The AI response wasn't in the expected format.");
   }
   const parsed = call.schema.safeParse(raw);
   if (!parsed.success) throw new Error(`The AI response didn't match the expected shape: ${parsed.error.message.slice(0, 300)}`);

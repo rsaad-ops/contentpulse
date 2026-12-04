@@ -38,3 +38,28 @@ export function estimateCostUsd(inputTokens: number, outputTokens: number): numb
   const cost = (inputTokens * PRICE_PER_MTOK.input + outputTokens * PRICE_PER_MTOK.output) / 1_000_000;
   return Math.round(cost * 10_000) / 10_000;
 }
+
+const UNSUPPORTED_KEYS = new Set([
+  "$schema", "maxItems", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
+  "multipleOf", "minLength", "maxLength", "pattern", "uniqueItems",
+]);
+
+/**
+ * Removes JSON-schema keywords Anthropic structured outputs don't accept
+ * (e.g. maxItems, string lengths; minItems only 0 or 1). The full rules are
+ * still enforced afterwards by the Zod schema in our own code.
+ */
+export function toAnthropicSchema(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(toAnthropicSchema);
+  if (!schema || typeof schema !== "object") return schema;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(schema as Record<string, unknown>)) {
+    if (UNSUPPORTED_KEYS.has(key)) continue;
+    if (key === "minItems" && typeof value === "number" && value > 1) continue;
+    out[key] = key === "properties" && value && typeof value === "object"
+      ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, toAnthropicSchema(v)]))
+      : toAnthropicSchema(value);
+  }
+  if (out.type === "object" && !("additionalProperties" in out)) out.additionalProperties = false;
+  return out;
+}

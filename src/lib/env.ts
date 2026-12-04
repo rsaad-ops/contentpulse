@@ -84,3 +84,14 @@ export function isConfigured(getter: () => unknown): boolean {
     return false;
   }
 }
+
+const serpapiSchema = z.object({ SERPAPI_API_KEY: z.string().min(1) });
+export function serpapiEnv() {
+  return parse(serpapiSchema, "Google Trends (SerpApi)");
+}
+
+/** Inngest can run: dev mode locally, or both production keys set. */
+export function inngestConfigured(): boolean {
+  if (process.env.INNGEST_DEV) return true;
+  return Boolean(process.env.INNGEST_EVENT_KEY && process.env.INNGEST_SIGNING_KEY);
+}
