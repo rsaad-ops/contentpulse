@@ -5,6 +5,8 @@ export class ExternalApiError extends Error {
     public readonly service: string,
     message: string,
     public readonly status?: number,
+    /** Machine-readable error code from the service's response, when it sends one (e.g. WordPress "incorrect_password"). */
+    public readonly code?: string,
   ) {
     super(message);
     this.name = "ExternalApiError";
@@ -29,14 +31,16 @@ export async function fetchJson<T>(service: string, url: string, init: RequestIn
   }
   if (!res.ok) {
     const detail =
-      (body as { error?: { message?: string } | string; error_description?: string; message?: string } | null) ?? null;
+      (body as { error?: { message?: string } | string; error_description?: string; message?: string; code?: unknown } | null) ??
+      null;
     const msg =
       (typeof detail?.error === "object" ? detail.error?.message : undefined) ??
       detail?.error_description ??
       detail?.message ??
       (typeof detail?.error === "string" ? detail.error : undefined) ??
       `HTTP ${res.status}`;
-    throw new ExternalApiError(service, `${service}: ${String(msg).slice(0, 300)}`, res.status);
+    const code = typeof detail?.code === "string" ? detail.code.slice(0, 100) : undefined;
+    throw new ExternalApiError(service, `${service}: ${String(msg).slice(0, 300)}`, res.status, code);
   }
   return body as T;
 }

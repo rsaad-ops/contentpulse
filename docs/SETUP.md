@@ -145,7 +145,10 @@ Google sign-in can't reach it. Netlify → your site → **Site configuration �
 | Source *Failed* mentioning Firecrawl | `FIRECRAWL_API_KEY` missing/wrong, or the site blocks automated reading |
 | "Google isn't set up on the server yet" | One of the three `GOOGLE_*` variables is missing → add and redeploy |
 | Google error "redirect_uri_mismatch" | The redirect URI in Google Cloud and `GOOGLE_REDIRECT_URI` differ (check https, no trailing slash) |
-| WordPress "rejected the username or application password" | Use the *application* password, not your normal login; check the username |
+| WordPress "doesn't recognize that username" | Use your WordPress **login** username (Users → Profile → *Username*), not your display name |
+| WordPress "application password is wrong" | Create a fresh application password and paste it exactly (spaces are fine); not your normal login password |
+| WordPress "didn't receive the login details" | Your host or a security plugin strips the login header: ask your host to allow the `Authorization` header for the REST API |
+| WordPress "application passwords are turned off" / "blocked the request" | A security plugin (Wordfence, iThemes, etc.) or firewall (Cloudflare) blocks it: turn application passwords on / allow `/wp-json` |
 | "ENCRYPTION_KEY isn't set" | Do D2 and redeploy |
 
 ---

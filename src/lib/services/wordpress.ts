@@ -26,6 +26,31 @@ export async function wpRequest<T>(creds: WpCredentials, path: string, init: Req
   );
 }
 
+/**
+ * Turns WordPress's login error into a plain-language reason, so the owner knows what to fix.
+ * The codes come from WordPress core (wp-includes/user.php and the REST API).
+ */
+export function explainWpAuthError(status: number, code?: string): string {
+  switch (code) {
+    case "invalid_username":
+    case "invalid_email":
+      return "WordPress doesn't recognize that username. Use your WordPress login username (not your display name).";
+    case "incorrect_password":
+      return "WordPress says the application password is wrong. Create a new application password in WordPress (Users → Profile → Application Passwords) and paste it exactly.";
+    case "application_passwords_disabled":
+    case "application_passwords_disabled_for_user":
+      return "Application passwords are turned off on this WordPress site, often by a security plugin. Turn them back on, then try again.";
+    case "rest_not_logged_in":
+      return "WordPress didn't receive the login details. Your web host or a security plugin is likely removing them. Ask your host to allow the \"Authorization\" header for the WordPress REST API.";
+    case "rest_forbidden":
+    case "rest_cannot_view":
+      return "WordPress accepted the login, but this user isn't allowed to do this. Use an Editor or Administrator account.";
+  }
+  if (status === 403)
+    return "WordPress (or a firewall in front of it, such as Wordfence or Cloudflare) blocked the request. Allow access to /wp-json for this app, then try again.";
+  return "WordPress rejected the username or application password.";
+}
+
 type WpUser = { id: number; name: string; capabilities?: Record<string, boolean> };
 
 /** Confirms the credentials work and the user can create posts. Returns a friendly error otherwise. */
@@ -35,8 +60,7 @@ export async function testWordPress(creds: WpCredentials): Promise<{ id: number;
     me = await wpRequest<WpUser>(creds, "/wp/v2/users/me?context=edit");
   } catch (e) {
     if (e instanceof ExternalApiError) {
-      if (e.status === 401 || e.status === 403)
-        throw new ExternalApiError("WordPress", "WordPress rejected the username or application password.", e.status);
+      if (e.status === 401 || e.status === 403) throw new ExternalApiError("WordPress", explainWpAuthError(e.status, e.code), e.status, e.code);
       if (e.status === 404)
         throw new ExternalApiError("WordPress", "No WordPress REST API found at that address. Check the site URL.", 404);
       if (e.message.includes("Couldn't reach"))
