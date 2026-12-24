@@ -6,6 +6,11 @@
 
 [build.environment]
   NODE_VERSION = "22"
+  # SERPAPI_API_KEY currently holds a short placeholder value that matches
+  # text in the build output by coincidence. The app doesn't read it yet and
+  # it never reaches client code. Remove this line once a real key is set
+  # (or remove the variable's "Builds" scope, since the build doesn't need it).
+  SECRETS_SCAN_OMIT_KEYS = "SERPAPI_API_KEY"
 
 # Never let private pages be indexed or cached by browsers' shared caches.
 [[headers]]
